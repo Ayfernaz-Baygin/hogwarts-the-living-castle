@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d0b09" />
+    <meta name="description" content="Hogwarts – The Living Castle: büyülü, interaktif bir Harry Potter wiki'si." />
+
+    <!-- Google Fonts: Cinzel (başlıklar) + EB Garamond (metinler) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap"
+      rel="stylesheet"
+    />
+
+    <title>Hogwarts – The Living Castle</title>
+
+    <!-- Kayıtlı Lumos teması React yüklenmeden önce uygulanır → sayfa önce karanlık açılıp sonra aydınlanmaz.
+         Mobil tarayıcı çubuğunun rengi (theme-color) de aynı anda parşömene çevrilir.
+         (Asıl tema yönetimi src/context/ThemeProvider.jsx içinde.) -->
+    <script>
+      try {
+        if (localStorage.getItem('hogwarts-theme') === 'lumos') {
+          document.documentElement.dataset.theme = 'lumos'
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f4ead5')
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
