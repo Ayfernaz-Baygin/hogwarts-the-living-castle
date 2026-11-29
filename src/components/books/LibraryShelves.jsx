@@ -125,6 +125,7 @@ const LEFT_SHELVES = Array.from({ length: ROWS }, (_, row) => buildShelf(random,
 const RIGHT_SHELVES = Array.from({ length: ROWS }, () => buildShelf(random, SHELF_SPACE))
 
 // Mumlar (salonda süzülür) ve duvarlara vuran ışık halkaları: x / y konum %, ölçek, gecikme
+// (y, --lib-drop ile çarpılır: başlığa yer açmak için ufuk aşağı inince mumlar da onunla iner; masaüstünde 1 → değişmez)
 const CANDLES = [
   { x: 18, y: 18, scale: 1.1, delay: '0s' },
   { x: 33, y: 30, scale: 0.75, delay: '-2.5s' },
@@ -252,13 +253,13 @@ function LibraryShelves({ books, outSlug }) {
       {/* mum ışığı: duvarlara vuran sıcak ışık, süzülen mumlar, toz zerreleri (yalnızca süs) */}
       <div className="lib-light" aria-hidden="true">
         {GLOWS.map((glow) => (
-          <span key={glow.x} className="lib-light__glow" style={{ left: `${glow.x}%`, top: `${glow.y}%`, '--s': glow.s }} />
+          <span key={glow.x} className="lib-light__glow" style={{ left: `${glow.x}%`, top: `calc(${glow.y}% * var(--lib-drop, 1))`, '--s': glow.s }} />
         ))}
         {CANDLES.map((candle) => (
           <span
             key={candle.x}
             className="candle lib-candle"
-            style={{ left: `${candle.x}%`, top: `${candle.y}%`, '--scale': candle.scale, animationDuration: '8s', animationDelay: candle.delay }}
+            style={{ left: `${candle.x}%`, top: `calc(${candle.y}% * var(--lib-drop, 1))`, '--scale': candle.scale, animationDuration: '8s', animationDelay: candle.delay }}
           >
             <span className="candle-flame" />
             <span className="candle-body" />
@@ -348,6 +349,8 @@ function RealSpine({ book, index, isOut, tabIndex }) {
         '--i': index, // giriş animasyonunda altın yazıların sırası
       }}
     >
+      {/* görünmez dokunma alanı: küçük ekranda ince sırtın yanlarına taşar (görünüm değişmez; index.css → .lib-spine__hit) */}
+      <span className="lib-spine__hit" aria-hidden="true" />
       <span className="lib-spine__band" aria-hidden="true" />
       <span className="lib-spine__title" aria-hidden="true">
         {spineTitle}

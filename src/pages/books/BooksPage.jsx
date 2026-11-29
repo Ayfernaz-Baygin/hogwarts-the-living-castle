@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { endpoints } from '../../api/client'
 import useFetch from '../../hooks/useFetch'
@@ -25,6 +25,95 @@ const DUST = Array.from({ length: 18 }, (_, i) => ({
   star: i % 3 === 0,
 }))
 
+// ---------- Sahneyi ekrana sığdırma (her ekran genişliğinde aynı kütüphane) ----------
+// Kütüphane, onaylı masaüstü görünümünün genişliğinde (1366 px) bir "tuval" üzerinde çizilir ve ekrana
+// orantılı küçültülür (transform: scale). Telefonda da tablette de aynı sahne: iki duvar, ortada vitray pencere,
+// başlık tonozun önünde. (Duvarlar sabit 1050 px'tir; küçültülmeden dar ekranda ortada birleşip pencereyi kapatırdı.)
+//
+// Hesap (tuval = küçültülmeden önceki ölçü, "tasarım px"):
+//   1) oran     = ekran genişliği / 1366 (en fazla 1 → 1366 px ve üzerinde onaylı masaüstü görünümü birebir)
+//   2) duvar    = kullanılabilir yükseklik; küçültülmüş ekranda en fazla 1100 → kitaplar aşırı uzamaz
+//   3) başlık   = pencerenin üst kenarı başlığın altında kalmalı: önce ufuk (kaçış noktası) biraz iner, o da
+//                 yetmezse duvarlar biraz aşağıdan başlar (üstte yüksek tonozlu tavan) → metin kitaplara binmez
+//   4) yükseklik = bölüm, küçültülmüş sahnenin gerçek yüksekliğini alır → altta boşluk ya da kesilme olmaz
+const DESIGN_WIDTH = 1366
+const BASE_HORIZON = 0.46 // onaylı görünümde kaçış noktası: duvar yüksekliğinin %46'sı
+const MAX_HORIZON = 0.62
+const MAX_WALL_HEIGHT = 1100
+const NAVBAR_HEIGHT = 80 // 5rem
+const MIN_SECTION_HEIGHT = 576 // 36rem (masaüstündeki en küçük kütüphane yüksekliği)
+// Uç duvarın (pencerenin) üst kenarı = ufuk × 0.478 × duvar (index.css → .lib-hall__end; 1000 px perspektif, 62° duvarlar)
+const WINDOW_TOP_RATIO = 22 / 46
+// 1050 px'lik duvarın uzak ucu ekranda nereye düşer: x = merkez × 0.481 + 256 (1000 px perspektif, 62° → izdüşüm)
+const wallEndX = (canvasWidth) => (canvasWidth / 2) * 0.481 + 256
+const CROWN = 54 // duvarın tepesindeki taç silme (kitapsız ahşap): metin buna değebilir, kitaplara değmemeli
+
+// Bir öğedeki yazının satırları (her satırın ekrandaki dikdörtgeni)
+function textLines(element) {
+  const lines = []
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const range = document.createRange()
+    range.selectNodeContents(walker.currentNode)
+    for (const rect of range.getClientRects()) if (rect.width > 2) lines.push(rect)
+  }
+  return lines
+}
+
+function useSceneFit(sectionRef, headRef) {
+  useLayoutEffect(() => {
+    const section = sectionRef.current
+    const head = headRef.current
+    const fit = () => {
+      const width = section.clientWidth
+      const scale = Math.min(1, width / DESIGN_WIDTH)
+      const screenHeight = Math.max(MIN_SECTION_HEIGHT, document.documentElement.clientHeight - NAVBAR_HEIGHT)
+      const naturalHeight = screenHeight / scale
+      const wallHeight = scale < 1 ? Math.min(naturalHeight, MAX_WALL_HEIGHT) : naturalHeight
+      // a) pencerenin üst kenarı başlığın altında olmalı (tuvalin ölçüsünde) + küçük ekranda biraz daha pay
+      const sectionTop = section.getBoundingClientRect().top
+      const headBottom = (head.getBoundingClientRect().bottom - sectionTop) / scale
+      const windowTop = headBottom + (-6 + 40 * (1 - scale)) / scale
+      const horizon = Math.min(MAX_HORIZON, Math.max(BASE_HORIZON, windowTop / (WINDOW_TOP_RATIO * wallHeight)))
+      const drop = horizon * WINDOW_TOP_RATIO * wallHeight // duvar tepesinin ekran kenarından pencereye kadar inişi
+      let wallTop = Math.max(0, windowTop - drop)
+      // b) yanlardaki her satır, duvarın eğik tepesindeki kitapların üstünde kalmalı
+      //    (duvar tepesi kenarda wallTop'ta başlar, uzak uca doğru düz bir çizgiyle "drop" kadar iner)
+      const canvasWidth = width / scale
+      const endX = wallEndX(canvasWidth)
+      // metin taç silmeye ne kadar değebilir: masaüstünde biraz (onaylı görünüm), küçük ekranda hiç (okunurluk)
+      const crownAllowance = 0.6 * CROWN * Math.max(0, 2 * scale - 1)
+      for (const line of textLines(head)) {
+        const fromEdge = Math.min(line.left, width - line.right) / scale // satırın en yakın duvara uzaklığı
+        if (fromEdge >= endX) continue // satır pencerenin önünde: duvarla karşılaşmaz
+        const t = fromEdge / endX // 0 = ekran kenarı, 1 = duvarın uzak ucu
+        const allowed = drop * t + crownAllowance * (1 - 0.48 * t) // duvar tepesi (+ taç silmenin bir kısmı; uzakta küçülür)
+        const lineBottom = (line.bottom - sectionTop) / scale
+        wallTop = Math.max(wallTop, lineBottom - allowed)
+      }
+      section.style.setProperty('--lib-k', scale)
+      section.style.setProperty('--lib-w', `${width / scale}px`)
+      section.style.setProperty('--lib-h', `${wallHeight}px`)
+      section.style.setProperty('--lib-top', `${wallTop * scale}px`)
+      section.style.setProperty('--lib-horizon', horizon)
+      section.style.setProperty('--lib-section-h', `${(wallTop + wallHeight) * scale}px`)
+    }
+    fit()
+    // genişlik değişince, ekran yüksekliği değişince ya da başlığın yüksekliği değişince (yazı tipi yüklenince) yeniden hesapla
+    const observer = new ResizeObserver(fit)
+    observer.observe(section)
+    observer.observe(head)
+    window.addEventListener('resize', fit)
+    // giriş animasyonunda başlık satırları kayarak gelir → bitince gerçek yerlerine göre bir kez daha hesapla
+    head.addEventListener('animationend', fit)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', fit)
+      head.removeEventListener('animationend', fit)
+    }
+  }, [sectionRef, headRef])
+}
+
 // =========================================================
 // Books — The Enchanted Library
 // /books        → kütüphane: raflarda yüzlerce kitap, aralarında 7 gerçek Harry Potter kitabı
@@ -34,6 +123,11 @@ const DUST = Array.from({ length: 18 }, (_, i) => ({
 function BooksPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
+
+  // kütüphane sahnesini ekrana sığdır (yukarıdaki useSceneFit)
+  const sectionRef = useRef(null)
+  const headRef = useRef(null)
+  useSceneFit(sectionRef, headRef)
 
   // 1) 7 kitap (raflar için) — tek istek
   const list = useFetch(endpoints.books())
@@ -124,7 +218,7 @@ function BooksPage() {
 
   return (
     <PageTransition>
-      <section className="lib" data-selected={slug ? 'true' : undefined} data-entrance={playing ? 'play' : 'none'}>
+      <section ref={sectionRef} className="lib" data-selected={slug ? 'true' : undefined} data-entrance={playing ? 'play' : 'none'}>
         {/* odanın arka planı; salon, mumlar ve ışık kitaplık sahnesinde (LibraryShelves) */}
         <div className="lib-room" aria-hidden="true" />
 
@@ -146,7 +240,7 @@ function BooksPage() {
           </div>
         )}
 
-        <header className="lib-head">
+        <header ref={headRef} className="lib-head">
           <p className="lib-eyebrow">The Library</p>
           <h1 className="lib-title text-gilded">The Enchanted Library</h1>
           <p className="lib-intro">
