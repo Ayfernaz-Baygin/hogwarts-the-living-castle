@@ -3,7 +3,7 @@
 An interactive, animated Harry Potter wiki built with React and Vite. Characters, spells, potions and books are loaded live from the public [PotterDB API](https://potterdb.com) and presented as rooms of an enchanted castle.
 
 - **Repository:** <https://github.com/Ayfernaz-Baygin/hogwarts-the-living-castle>
-- **Live demo:** To be added
+- **Live demo:** <https://hogwarts-the-living-castle.vercel.app>
 
 ---
 
